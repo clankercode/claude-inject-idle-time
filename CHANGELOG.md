@@ -7,13 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- Windows: hooks and the statusline fragment no longer fail with `EPERM` / `EBUSY` when they touch the same session file at the same time. Windows refuses to replace a file another process has open, so reads, renames and lock creation now retry for a short time. Other platforms still report these errors immediately.
-- A failed state or `.lastresponse` write now removes its temp file straight away, on every platform, instead of leaving it for the hourly sweep.
-- Hook commands now quote `${CLAUDE_PLUGIN_ROOT}`, so the plugin works when it is installed under a path with a space (e.g. `C:/Users/First Last`).
-- Shell scripts are always checked out with LF line endings, so `statusline-fragment.sh` works from a Windows clone in shells that reject CRLF, such as `dash`.
-
-## [0.4.0] - 2026-06-11
+## [0.4.0] - 2026-12-24
 
 ### Fixed
 - Concurrent hook runs (e.g. `UserPromptSubmit` racing a `Stop` or `PreCompact` on the same session) no longer fail with `ENOENT` on the state-file rename. The temp filename in `src/state.js` is now unique per call (random hex suffix) so parallel `writeFile`/`rename` pairs don't clobber each other's temp file.
@@ -21,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A truncated or invalid `sessions/<id>.json` no longer breaks every future prompt for that session. `loadSessionState` now quarantines the bad file as `<id>.json.corrupt-<ts>` and returns a default state, with a stderr notice pointing at the quarantine path.
 - `Stop` no longer re-stamps `lastStopAt` / `lastAssistantMessageAt` on a repeat `Stop` of the same turn (it preserves the existing `lastTurnExecMs` instead of recomputing it from a later timestamp).
 - A malicious or accidentally-large `session_id` (e.g. an unbounded string, empty string, or `null`) can no longer write to a weirdly-named file under the data dir. `sanitizeSessionId` now throws on empty/`null` input and caps length at 256 chars.
+- Windows: hooks and the statusline fragment no longer fail with `EPERM` / `EBUSY` when they touch the same session file at the same time. Windows refuses to replace a file another process has open, so reads, renames and lock creation now retry for a short time. Other platforms still report these errors immediately.
+- A failed state or `.lastresponse` write now removes its temp file straight away, on every platform, instead of leaving it for the hourly sweep.
+- Hook commands now quote `${CLAUDE_PLUGIN_ROOT}`, so the plugin works when it is installed under a path with a space (e.g. `C:/Users/First Last`).
+- Shell scripts are always checked out with LF line endings, so `statusline-fragment.sh` works from a Windows clone in shells that reject CRLF, such as `dash`.
 
 ### Added
 - `src/state.js` now whitelists the fields it persists (`lastUserPromptAt`, `lastStopAt`, `lastAssistantMessageAt`, `lastTurnExecMs`, `modelAtLastStop`, `modelAtLastStopAt`). Other fields passed to `saveSessionState` / `updateSessionState` are dropped before they hit disk — eliminates the `sessionId` / `session_id` duplication and protects against any future caller accidentally persisting hook-input fields.
