@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Windows: hooks and the statusline fragment no longer fail with `EPERM` / `EBUSY` when they touch the same session file at the same time. Windows refuses to replace a file another process has open, so reads, renames and lock creation now retry for a short time. Other platforms still report these errors immediately.
+- A failed state or `.lastresponse` write now removes its temp file straight away, on every platform, instead of leaving it for the hourly sweep.
+- Hook commands now quote `${CLAUDE_PLUGIN_ROOT}`, so the plugin works when it is installed under a path with a space (e.g. `C:/Users/First Last`).
+- Shell scripts are always checked out with LF line endings, so `statusline-fragment.sh` works from a Windows clone in shells that reject CRLF, such as `dash`.
+
 ## [0.4.0] - 2026-06-11
 
 ### Fixed
