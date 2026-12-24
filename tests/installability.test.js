@@ -1,7 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const rootDir = path.resolve(__dirname, '..');
 
@@ -39,12 +41,12 @@ test('hook config registers UserPromptSubmit, Stop, and PreCompact handlers', ()
 
   assert.equal(
     userPromptHook.command,
-    'node ${CLAUDE_PLUGIN_ROOT}/scripts/user-prompt-submit.js'
+    'node "${CLAUDE_PLUGIN_ROOT}/scripts/user-prompt-submit.js"'
   );
-  assert.equal(stopHook.command, 'node ${CLAUDE_PLUGIN_ROOT}/scripts/stop.js');
+  assert.equal(stopHook.command, 'node "${CLAUDE_PLUGIN_ROOT}/scripts/stop.js"');
   assert.equal(
     preCompactHook.command,
-    'node ${CLAUDE_PLUGIN_ROOT}/scripts/pre-compact.js'
+    'node "${CLAUDE_PLUGIN_ROOT}/scripts/pre-compact.js"'
   );
 });
 
@@ -80,4 +82,34 @@ test('/idle-time-setup slash command is registered', () => {
   assert.match(contents, /description:/);
   assert.match(contents, /statusline-fragment\.js/);
   assert.match(contents, /refreshInterval/);
+});
+
+test('hook commands run when the plugin is installed under a path with a space', () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'idle-timing-install-'));
+  const pluginRoot = path.join(tempDir, 'First Last', 'plugin');
+  for (const dir of ['scripts', 'src']) {
+    fs.cpSync(path.join(rootDir, dir), path.join(pluginRoot, dir), { recursive: true });
+  }
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(rootDir, 'hooks', 'hooks.json'), 'utf8'));
+
+  for (const [event, [{ hooks: [hook] }]] of Object.entries(hooks)) {
+    const result = spawnSync('sh', ['-c', hook.command], {
+      input: JSON.stringify({ session_id: 'session-1' }),
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        CLAUDE_PLUGIN_ROOT: pluginRoot,
+        CLAUDE_PLUGIN_DATA: path.join(tempDir, 'data')
+      }
+    });
+    assert.equal(result.status, 0, `${event}: ${result.stderr}`);
+  }
+});
+
+test('shell scripts are checked out with LF line endings', () => {
+  const scriptsDir = path.join(rootDir, 'scripts');
+  for (const name of fs.readdirSync(scriptsDir).filter((entry) => entry.endsWith('.sh'))) {
+    const source = fs.readFileSync(path.join(scriptsDir, name), 'utf8');
+    assert.ok(!source.includes('\r'), `${name} has CRLF line endings`);
+  }
 });

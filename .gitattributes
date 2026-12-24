@@ -1,0 +1,2 @@
+# sh cannot run CRLF scripts; keep LF even with core.autocrlf=true.
+*.sh text eol=lf
