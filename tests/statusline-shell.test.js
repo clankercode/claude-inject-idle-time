@@ -322,7 +322,8 @@ test('fragment respects --drop-seconds-after flag (forces minutes-only below 1h)
     args: ['--data-dir', dataDir]
   });
   assert.equal(withDefault.status, 0, `stderr: ${withDefault.stderr}`);
-  assert.match(withDefault.stdout, /^3m 20s\n$/, `default: ${withDefault.stdout}`);
+  // The clock keeps running between seeding and rendering, so allow a few seconds.
+  assert.match(withDefault.stdout, /^3m 2[0-9]s\n$/, `default: ${withDefault.stdout}`);
 
   const withLowerThreshold = runShell({
     input: JSON.stringify({ session_id: sessionId }),
