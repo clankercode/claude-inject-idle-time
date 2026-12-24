@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { sanitizeSessionId } = require('./sanitize');
+const { isBusyError, retryBusy, replaceFile } = require('./fs-retry');
 
 const LOCK_TIMEOUT_MS = 200;
 const STALE_LOCK_MS = 5000;
@@ -46,6 +47,13 @@ async function acquireLock(lockPath) {
     try {
       return await fs.open(lockPath, 'wx');
     } catch (error) {
+      if (isBusyError(error)) {
+        // Windows: the lock file is mid-delete. At the deadline, proceed without
+        // the lock, as below for a lock that is held but not stale.
+        if (Date.now() >= deadline) return null;
+        await sleep(5 + Math.random() * 10);
+        continue;
+      }
       if (!error || error.code !== 'EEXIST') {
         throw error;
       }
@@ -103,7 +111,7 @@ async function loadSessionState({ dataDir, sessionId }) {
   const filePath = getSessionFilePath(dataDir, sessionId);
 
   try {
-    const raw = await fs.readFile(filePath, 'utf8');
+    const raw = await retryBusy(() => fs.readFile(filePath, 'utf8'));
     return JSON.parse(raw);
   } catch (error) {
     if (error && error.code === 'ENOENT') {
@@ -135,8 +143,7 @@ async function writeSessionStateAtomically({ filePath, state }) {
 
   const fileHandle = await acquireLock(lockPath);
   try {
-    await fs.writeFile(tempFilePath, JSON.stringify(state));
-    await fs.rename(tempFilePath, filePath);
+    await replaceFile(tempFilePath, filePath, JSON.stringify(state));
   } finally {
     await releaseLock(fileHandle, lockPath);
   }

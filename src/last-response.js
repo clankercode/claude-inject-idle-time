@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { trySanitizeSessionId } = require('./sanitize');
+const { retryBusy, replaceFile } = require('./fs-retry');
 
 function getLastResponseFilePath(dataDir, sessionId) {
   const safeId = trySanitizeSessionId(sessionId);
@@ -20,8 +21,7 @@ async function writeLastResponse({ dataDir, sessionId, timestamp }) {
   const tempFilePath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   try {
     await fs.mkdir(sessionDir, { recursive: true });
-    await fs.writeFile(tempFilePath, timestamp);
-    await fs.rename(tempFilePath, filePath);
+    await replaceFile(tempFilePath, filePath, timestamp);
   } catch (error) {
     process.stderr.write(
       `[idle-timing] failed to write .lastresponse for ${sessionId}: ${
@@ -35,7 +35,7 @@ async function readLastResponse({ dataDir, sessionId }) {
   const filePath = getLastResponseFilePath(dataDir, sessionId);
   if (!filePath) return null;
   try {
-    const raw = await fs.readFile(filePath, 'utf8');
+    const raw = await retryBusy(() => fs.readFile(filePath, 'utf8'));
     const trimmed = raw.trim();
     if (!trimmed) return null;
     if (!Number.isFinite(Date.parse(trimmed))) return null;
